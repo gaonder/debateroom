@@ -184,8 +184,14 @@ let activeCategory = savedState.activeCategory || "all";
 let activeRoomId = savedState.activeRoomId || rooms[0].id;
 let selectedStances = savedState.selectedStances || {};
 let commentVotes = savedState.commentVotes || {};
+let commentSortMode =
+  savedState.commentSortVersion === 2 &&
+  (savedState.commentSortMode === "recent" || savedState.commentSortMode === "recommended")
+    ? savedState.commentSortMode
+    : "recommended";
 let searchTerm = "";
 let currentPage = 1;
+let activeReplyTarget = "";
 const roomsPerPage = 10;
 
 const categoryList = document.querySelector("#categoryList");
@@ -201,10 +207,20 @@ const composerForm = document.querySelector("#composerForm");
 const topicCategory = document.querySelector("#topicCategory");
 
 function mergeSeedRooms(savedRooms) {
-  if (!savedRooms) return seedRooms;
+  if (!savedRooms) return normalizeRooms(seedRooms);
   const savedIds = new Set(savedRooms.map((room) => room.id));
   const missingSeedRooms = seedRooms.filter((room) => !savedIds.has(room.id));
-  return [...missingSeedRooms, ...savedRooms];
+  return normalizeRooms([...missingSeedRooms, ...savedRooms]);
+}
+
+function normalizeRooms(roomList) {
+  return roomList.map((room) => ({
+    ...room,
+    comments: room.comments.map((comment) => ({
+      ...comment,
+      replies: comment.replies || [],
+    })),
+  }));
 }
 
 function escapeHtml(value) {
@@ -245,12 +261,39 @@ function closeRoom() {
 function persist() {
   localStorage.setItem(
     storageKey,
-    JSON.stringify({ rooms, activeCategory, activeRoomId, selectedStances, commentVotes }),
+    JSON.stringify({
+      rooms,
+      activeCategory,
+      activeRoomId,
+      selectedStances,
+      commentVotes,
+      commentSortMode,
+      commentSortVersion: 2,
+    }),
   );
 }
 
 function getCategoryLabel(id) {
   return categories.find((category) => category.id === id)?.label || "기타";
+}
+
+function countComments(room) {
+  return room.comments.reduce((total, comment) => total + 1 + (comment.replies?.length || 0), 0);
+}
+
+function getCommentTime(comment, index) {
+  const idTime = Number(String(comment.id).match(/\d+/)?.[0]);
+  return comment.createdAt || (Number.isFinite(idTime) ? idTime : -index);
+}
+
+function sortComments(comments) {
+  return [...comments].sort((a, b) => {
+    const timeDiff = getCommentTime(b, comments.indexOf(b)) - getCommentTime(a, comments.indexOf(a));
+    if (commentSortMode === "recommended") {
+      return b.likes - a.likes || timeDiff;
+    }
+    return timeDiff;
+  });
 }
 
 function getFilteredRooms() {
@@ -326,7 +369,7 @@ function renderRooms() {
           <div class="room-stats">
             <span>Pro ${proCount}</span>
             <span>Con ${conCount}</span>
-            <span>댓글 ${room.comments.length}</span>
+            <span>댓글 ${countComments(room)}</span>
           </div>
         </button>
       `;
@@ -403,6 +446,11 @@ function renderDebate() {
         <button class="stance-button con ${selected === "con" ? "active" : ""}" data-stance="con" type="button">CON</button>
       </div>
 
+      <div class="comment-sortbar" aria-label="댓글 정렬">
+        <button class="${commentSortMode === "recent" ? "active" : ""}" data-comment-sort="recent" type="button">최근</button>
+        <button class="${commentSortMode === "recommended" ? "active" : ""}" data-comment-sort="recommended" type="button">좋아요순</button>
+      </div>
+
       <form class="comment-box" id="commentForm">
         <strong>${selected ? (selected === "pro" ? "PRO 의견" : "CON 의견") : "입장을 먼저 선택하세요"}</strong>
         <textarea id="commentText" ${canComment ? "" : "disabled"} maxlength="360" placeholder="${canComment ? "내 의견을 적어주세요." : "PRO 또는 CON을 선택하면 댓글을 쓸 수 있습니다."}"></textarea>
@@ -419,13 +467,14 @@ function renderDebate() {
 
 function renderLane(side, comments, roomId) {
   const label = side === "pro" ? "PRO" : "CON";
+  const sortedComments = sortComments(comments);
   return `
     <section class="lane">
       <div class="lane-head ${side}">
         <span>${label}</span>
-        <span>${comments.length}</span>
+        <span>${sortedComments.length}</span>
       </div>
-      ${comments
+      ${sortedComments
         .map(
           (comment) => {
             const voteKey = `${roomId}:${comment.id}`;
@@ -436,13 +485,42 @@ function renderLane(side, comments, roomId) {
             <div class="comment-tools">
               <button class="vote-button ${activeVote === "like" ? "active" : ""}" data-vote="like" data-comment="${comment.id}" type="button" aria-pressed="${activeVote === "like"}">▲ ${comment.likes}</button>
               <button class="vote-button ${activeVote === "dislike" ? "active" : ""}" data-vote="dislike" data-comment="${comment.id}" type="button" aria-pressed="${activeVote === "dislike"}">▼ ${comment.dislikes}</button>
+              <button class="reply-button" data-reply-to="${comment.id}" type="button">${activeReplyTarget === comment.id ? "취소" : "답글"}</button>
             </div>
+            ${renderReplies(comment.replies || [])}
+            ${activeReplyTarget === comment.id ? renderReplyForm(comment.id) : ""}
           </article>
         `;
           },
         )
         .join("")}
     </section>
+  `;
+}
+
+function renderReplies(replies) {
+  if (!replies.length) return "";
+  return `
+    <div class="reply-list">
+      ${replies
+        .map(
+          (reply) => `
+            <article class="reply">
+              <p>${escapeHtml(reply.text)}</p>
+            </article>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderReplyForm(commentId) {
+  return `
+    <form class="reply-form" data-reply-form="${commentId}">
+      <textarea name="replyText" maxlength="240" placeholder="답글을 적어주세요." required></textarea>
+      <button type="submit">답글 올리기</button>
+    </form>
   `;
 }
 
@@ -498,6 +576,8 @@ debatePanel.addEventListener("click", (event) => {
   const backButton = event.target.closest("[data-back]");
   const stanceButton = event.target.closest("[data-stance]");
   const voteButton = event.target.closest("[data-vote]");
+  const replyButton = event.target.closest("[data-reply-to]");
+  const sortButton = event.target.closest("[data-comment-sort]");
 
   if (backButton) {
     closeRoom();
@@ -530,10 +610,39 @@ debatePanel.addEventListener("click", (event) => {
 
     renderAll();
   }
+
+  if (replyButton) {
+    activeReplyTarget = activeReplyTarget === replyButton.dataset.replyTo ? "" : replyButton.dataset.replyTo;
+    renderAll();
+  }
+
+  if (sortButton) {
+    commentSortMode = sortButton.dataset.commentSort;
+    renderAll();
+  }
 });
 
 debatePanel.addEventListener("submit", (event) => {
   event.preventDefault();
+  const replyForm = event.target.closest("[data-reply-form]");
+
+  if (replyForm) {
+    const text = replyForm.elements.replyText.value.trim();
+    const commentId = replyForm.dataset.replyForm;
+    const room = rooms.find((item) => item.id === activeRoomId);
+    const comment = room?.comments.find((item) => item.id === commentId);
+    if (!text || !comment) return;
+
+    comment.replies = comment.replies || [];
+    comment.replies.push({
+      id: `reply-${Date.now()}`,
+      text,
+    });
+    activeReplyTarget = "";
+    renderAll();
+    return;
+  }
+
   if (event.target.id !== "commentForm") return;
 
   const text = document.querySelector("#commentText").value.trim();
@@ -543,10 +652,12 @@ debatePanel.addEventListener("submit", (event) => {
   const room = rooms.find((item) => item.id === activeRoomId);
   room.comments.unshift({
     id: `comment-${Date.now()}`,
+    createdAt: Date.now(),
     side,
     text,
     likes: 0,
     dislikes: 0,
+    replies: [],
   });
   renderAll();
 });
