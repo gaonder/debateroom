@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Debate Room</title>
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="side-nav" aria-label="메인 메뉴">
+        <div class="brand">
+          <div class="brand-mark">DR</div>
+          <div>
+            <strong>Debate Room</strong>
+            <span>Pro / Con 토론장</span>
+          </div>
+        </div>
+
+        <nav class="category-list" id="categoryList"></nav>
+
+        <button class="new-room-button" id="openComposer" type="button">
+          <span>+</span>
+          새 주제
+        </button>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">오늘의 토론장</p>
+            <h1>뉴스와 트렌드를 입장으로 나누어 토론하세요</h1>
+          </div>
+          <div class="search-wrap">
+            <input id="searchInput" type="search" placeholder="주제, 뉴스사, 키워드 검색" />
+          </div>
+        </header>
+
+        <section class="news-strip" aria-label="뉴스 기반 토론">
+          <div class="strip-image" aria-hidden="true"></div>
+          <div class="strip-content">
+            <div class="strip-heading">
+              <span>News Pulse</span>
+              <strong>CNN · tagesschau · KBS</strong>
+            </div>
+            <div class="source-pills" id="sourcePills"></div>
+          </div>
+        </section>
+
+        <section class="content-grid">
+          <div class="room-list-panel">
+            <div class="section-head">
+              <h2 id="roomListTitle">전체 토론방</h2>
+              <span id="roomCount"></span>
+            </div>
+            <div class="room-grid" id="roomGrid"></div>
+            <div class="pagination" id="pagination"></div>
+          </div>
+
+          <article class="debate-panel" id="debatePanel"></article>
+        </section>
+      </main>
+    </div>
+
+    <dialog class="composer" id="composerDialog">
+      <form method="dialog" id="composerForm">
+        <div class="composer-head">
+          <h2>새 토론 주제</h2>
+          <button class="icon-button" value="cancel" aria-label="닫기" type="submit">×</button>
+        </div>
+        <label>
+          주제
+          <input id="topicTitle" required maxlength="90" placeholder="예: AI 교과서 전면 도입, 찬성인가 반대인가" />
+        </label>
+        <label>
+          카테고리
+          <select id="topicCategory"></select>
+        </label>
+        <label>
+          요약
+          <textarea id="topicSummary" required rows="5" maxlength="420" placeholder="토론 전에 알아야 할 핵심 배경을 적어주세요."></textarea>
+        </label>
+        <label>
+          출처 또는 관련 링크
+          <input id="topicSource" placeholder="https://..." />
+        </label>
+        <div class="composer-actions">
+          <button class="ghost-button" value="cancel" type="submit">취소</button>
+          <button class="primary-button" id="saveTopic" value="default" type="submit">토론방 만들기</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>
